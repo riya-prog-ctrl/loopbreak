@@ -13,16 +13,21 @@ const masks=[
 function mask(s){return masks.reduce((v,re)=>v.replace(re,'[masked]'),String(s||''))}
 const suspect=s=>mask(s)!==s;
 function splitInput(value,role='auto'){
- const out=[];let who=role;
+ const out=[],group=uid();let who=role;
  for(let [index,line] of value.split(/\r?\n/).entries()){
+  const original=line;
   let prefix=role==='auto'&&line.match(/^\s*(?:\*\*)?(user|me|student|you|assistant|chatgpt|ai|helper|log|output|error|gemini|claude)\s*:(?:\*\*)?\s*/i);
   if(prefix){who=/user|student|you|^me$/i.test(prefix[1])?'user':/log|output|error/i.test(prefix[1])?'log':'helper';line=line.slice(prefix[0].length)}
   let pieces=(who==='log'||role!=='auto')?[line]:line.split(/(?<=[.?!])\s+(?=[A-Z“"'0-9])/);
+  let offset=0;
   for(const piece of pieces){
+   const start=line.indexOf(piece,offset);
+   const gap=line.slice(offset,start);
+   offset=start+piece.length;
    const text=piece.trim();if(!text)continue;
    const prev=out.at(-1);
-   if(prev&&/^(?:true|false)\.?$/i.test(text)&&/test-path/i.test(prev.text)&&who!=='helper'&&prev.role!=='helper'){prev.text+='\n'+text;prev.end=index+1;continue}
-   out.push({id:uid(),text,role:who,line:index+1})
+   if(prev&&/^(?:true|false)\.?$/i.test(text)&&/test-path/i.test(prev.text)&&who!=='helper'&&prev.role!=='helper'){prev.text+='\n'+text;prev.original=(prev.original??prev.text.slice(0,-text.length-1))+'\n'+original;prev.end=index+1;continue}
+   out.push({id:uid(),text,role:who,line:index+1,group,gap,original:pieces.length===1?original:((start===0&&prefix)?prefix[0]:'')+piece})
   }
  }
  return out
@@ -71,9 +76,10 @@ function context(src){
  const text=clean(facts.map(x=>x.text).join('\n'));
  const audio=audioRe.test(text),tool=toolName(text),setup=/terminal|install|command |recognised|powershell|windows/i.test(text);
  const web=/website|localhost|local server|browser|web page|127\.0\.0\.1|html|http|404|css/i.test(text);
- const goal=audio?'Get website audio playing':tool&&setup?'Check '+tool+' setup':web?'Get the local website working':setup?'Troubleshoot Windows setup':'Diagnose the issue';
+ const pushConflict=/\b(?:fetch first|non-fast-forward|remote contains work)\b/i.test(text)&&/rejected|git push|failed to push/i.test(text);
+ const goal=pushConflict?'Understand the rejected Git push':audio?'Get website audio playing':tool&&setup?'Check '+tool+' setup':web?'Get the local website working':setup?'Troubleshoot Windows setup':'Diagnose the issue';
  const env=[/windows|powershell/i.test(text)?'Windows':'',/powershell/i.test(text)?'PowerShell':'',/localhost|127\.0\.0\.1/.test(text)?'localhost':'',/project root/i.test(text)?'project root':''].filter(Boolean).join(' · ');
- return {goal,env,symptom:facts[0]?.text.slice(0,200)||'',audio,tool,web,setup,text}
+ return {goal,env,pushConflict,symptom:facts[0]?.text||'',audio,tool,web,setup,text}
 }
 function create(sources,overrides={}){
  const {goal,env,symptom}=context(sources);
@@ -185,6 +191,10 @@ function analyse(c){
   next=history.some(s=>s.check==='conflict')?handoff:check('conflict','Which path result applies now?','Enter the exact current filename and whether Test-Path returned True or False.','The existing path checks disagree. Other advice is paused.');
  }else if(unresolved)next=choose(clarify);
  else if(!facts.length)next=choose(check('symptom','What did you observe?','Describe the actual error or symptom, and what you expected instead.','Advice alone does not confirm that a step was tried.'));
+ else if(ct.pushConflict){
+  cause('remote','Different branch histories','Git rejected the push to keep remote work from being overwritten.','Supported',facts.filter(s=>/rejected|fetch first|non-fast-forward|remote contains work/i.test(s.text)).map(s=>s.id));
+  next=choose(check('branch','Check the branch you’re pushing','In the project folder, read the current branch name. Compare it with the destination shown in the rejection.','The remote branch contains work that this push would overwrite. Check the branch name before deciding how to bring the histories together.',['Same branch — review its latest commits on the remote.','Different branch — check the intended destination before trying another push.'],'git branch --show-current'))
+ }
  else if(renames&&!latestPath&&!listing)next=choose(pathCheck)||choose(explore);
  else if(address||webResponse){
   const res=clean(address?.text||webResponse?.text||'');
@@ -237,7 +247,8 @@ function analyse(c){
   cause('web','Page or resource loading issue','A request status will help distinguish a server issue from a page error.');
   next=/404/i.test(ct.text)?choose(root)||choose(player):choose(check('network','Read the failed request','In the browser’s developer tools, open Network. Look at the relevant request’s status and path.','The status distinguishes a missing resource from a successful response.',['404 — compare the file path with the server folder.','200 — inspect the page reference or browser console.','Connection refused — check the local server address.']))||choose(player)
  }else{
-  next=choose(check('detail','What is the exact error?','Copy the first error line and say which app or terminal displayed it. Remove private details.','The first error helps narrow the problem to one step. This catalogue covers Windows setup and local websites.'))
+  const hasError=facts.some(s=>s.role==='log'||/(?:error|failed|exception|traceback|denied|fatal|cannot find|refused|not found)/i.test(s.text));
+  next=hasError?choose(check('detail','What triggered the error?','Add the action or command immediately before the error and the name of the app you used. Remove personal details.','This error alone doesn’t identify the cause. Knowing what you were doing helps narrow it down.')):choose(check('detail','What is the exact error?','Copy the first error line and say which app or terminal displayed it. Remove private details.','The first error helps narrow the problem to one step. This catalogue covers Windows setup and local websites.'))
  }
  next=next||handoff;
  if(mismatchName&&address){mismatch=true;notice='Filename mismatch recorded.';cause('name','Different filename','The earlier folder listing differs from the requested file.','Supported',[latestPath?.ref,listing.id])}

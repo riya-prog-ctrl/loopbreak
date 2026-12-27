@@ -1,6 +1,8 @@
-<svg width="60" height="50" viewBox="0 0 60 50" xmlns="http://www.w3.org/2000/svg" fill="none">
-<defs><linearGradient id="gold" x2=".25" y2="1"><stop stop-color="#fff6c5"/><stop offset="1" stop-color="#c08b42"/></linearGradient></defs>
-<path d="M25.4 30C20.2 37.2 14 40.2 7.2 35.6C.6 31.2 1.1 20.6 7.6 16.5C15 11.7 21.9 16.4 28.1 24.3L33.5 31C41.1 40.7 50.2 39.4 55.1 32C60.1 23.5 53.7 13.5 45 14.3C39.9 14.9 36.6 18 33.9 21.8" stroke="url(#gold)" stroke-width="3.3" stroke-linecap="round"/>
-<path d="M4 30Q10 41 24 28 M36 23Q48 10 55 27" stroke="#ffe5a3" stroke-width=".9"/>
-<path d="M28 1Q29 10 36 10Q29 11 28 20Q27 11 20 10Q27 9 28 1M46 19Q47 25 52 26Q47 27 46 33Q45 27 40 26Q46 25 46 19M14 21Q15 25 18 26Q15 27 14 31Q13 27 10 26Q13 25 14 21M30 34Q31 39 35 40Q31 41 30 46Q29 41 25 40Q29 39 30 34" fill="url(#gold)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+ <rect width="48" height="48" rx="11" fill="#080a21"/>
+ <g fill="#e7ecff" transform="rotate(-40 24 24)">
+  <path d="M3 15Q12 22 16 22C25 17 37 13 44 23Q37 34 16 26Q10 26 3 33Q6 25 10 24Q6 22 3 15Z"/>
+  <path d="M22 20 21 15 32 18M30 26 27 33Q34 33 35 26"/>
+  <circle cx="37" cy="22" r="1.5" fill="#080a21"/>
+ </g>
 </svg>

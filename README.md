@@ -8,11 +8,12 @@ Select **Try a sample case**. Two refreshes have already failed, and the file pa
 
 ## Features
 
-- Review a case as a visual map or an accessible list.
+- Use Overview to read a full message, learn what it means and find one next check.
+- Explore the case map or list in a separate tab and correct sources in Evidence.
 - Separate advice, reported attempts, observations and possible causes.
 - Add screenshots, cover private areas and correct recognised text before using it.
 - Save cases locally in the browser and preview a handoff summary before copying it.
-- Drag the winged astrolabe to rotate it, or pause the ambient motion.
+- Touch the water to make ripples, drag to turn the 3D koi, or pause the motion.
 
 ## Privacy and limitations
 

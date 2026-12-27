@@ -46,17 +46,17 @@ function guarded(run){
  run()
 }
 function openCase(c,saved=false){
- close();active=c;stack=[];savedRev=saved?c.rev:0;list=false;
+ close();panel='overview';active=c;stack=[];savedRev=saved?c.rev:0;list=false;
  paint();window.scrollTo(0,0);$('caseTitle').focus({preventScroll:true})
 }
 function goHome(){
- close();active=model=null;stack=[];paint();window.scrollTo(0,0);box.focus({preventScroll:true})
+ close();active=model=null;stack=[];paint();window.scrollTo(0,0);document.querySelector('.brand').focus({preventScroll:true})
 }
 function commit(change,focus=''){
  const next=structuredClone(active);change(next);
  stack.push(active);if(stack.length>40)stack.shift();
  next.rev++;next.updated=Date.now();active=next;close();paint();
- if(focus)$(focus)?.focus({preventScroll:true})
+ if(focus){$(focus)?.focus({preventScroll:true});window.scrollTo(0,0)}
 }
 function undo(){
  if(!stack.length)return;
@@ -74,7 +74,7 @@ box.oninput=inspectDraft;
 box.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();analyseDraft()}};
 function analyseDraft(){
  if(inspectDraft()>30000)return box.focus();
- if(!box.value.trim()&&!review.length){$('warning').textContent='Paste a chat or add a screenshot first. You can also try the sample below.';box.focus();return}
+ if(!box.value.trim()&&!review.length){$('warning').textContent='Paste a chat or add a screenshot first. You can also try the sample case.';box.focus();return}
  if(L.suspect(box.value))return question('Review private details','Possible secrets or personal details were found. Mask the flagged text before creating the case. Automatic detection can miss sensitive information.','Mask and review',()=>{box.value=L.mask(box.value);inspectDraft();close();box.focus()});
  const src=[...L.splitInput(box.value),...review];
  if(!src.length)return toast('Include an observation or error message.');
@@ -100,7 +100,7 @@ function addEntry(){
  if(!text)return error('Please include an observation or a result.');
  if(!protect(extra?['entry']:['goal','env','entry']))return;
  const sources=role==='auto'?L.splitInput(text):[{id:L.uid(),role,text}];
- if(extra)commit(c=>c.sources.push(...sources));
+ if(extra){panel='overview';commit(c=>c.sources.push(...sources),'caseTitle')}
  else {const c=L.create(sources);c.goal=$('goal').value.trim()||c.goal;c.env=$('env').value.trim()||c.env;openCase(c)}
 }
 function editDetails(){
@@ -113,41 +113,127 @@ function detailsOk(){
 
 
 const snip=(s,n=130)=>s.length>n?s.slice(0,n)+'…':s;
+let panel='overview';
+const rawText=s=>s.original??s.text;
+function goToSection(id){
+ closeMenu();
+ const scroll=()=>{
+  if(active)goHome();
+  const target=$(id);
+  target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:'start'});
+  if(id==='analyse')box.focus({preventScroll:true});
+  if(id==='guide')$('guideHeading').focus({preventScroll:true})
+ };
+ if(id==='guide'&&active)return help();
+ if(active)return guarded(scroll);
+ scroll()
+}
+function closeMenu(){
+ $('menu').setAttribute('aria-expanded','false');$('nav').classList.remove('open')
+}
+$('menu').onclick=()=>{
+ const open=$('nav').classList.toggle('open');
+ $('menu').setAttribute('aria-expanded',String(open))
+};
+document.addEventListener('click',e=>{if(!e.target.closest('#menu'))closeMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('nav').classList.contains('open')){closeMenu();$('menu').focus()}});
+function privacy(){
+ modal('Privacy on this device',`<p>LoopBreak analyses text and reads screenshots in this browser. Your troubleshooting content stays here unless you share it.</p>
+ <p>Review passwords, tokens and personal details before continuing. Automatic masking can miss them.</p>
+ <p>Only cases you choose to save are stored in this browser. A saved case includes confirmed screenshot text. Original images are discarded.</p>
+ <p>Anyone using this browser profile could see saved cases. Delete a case from My cases to remove it here.</p>`+buttons(btn('close','Got it','Check','gold')))
+}
+function switchPanel(id){
+ panel=id;paint();
+ const sel=space.querySelector('[data-act="panel"][data-id="'+id+'"]');
+ sel?.focus({preventScroll:true});
+ if(sel?.getBoundingClientRect().top<0)sel.scrollIntoView({block:'start'})
+}
 function mapNode(n){
- return btn('inspect',`<span class="node-state">${icon(typeIcons[n.type])}${esc(n.state)}${n.count>1?' · '+n.count+' times':''}</span><span>${esc(snip(n.label,200))}</span>`,'','node '+n.type,n.id)
+ return btn('inspect',`<span class="node-state">${icon(typeIcons[n.type])}${esc(n.state)}${n.count>1?' · '+n.count+' times':''}</span><span class="exact">${esc(n.label)}</span>`,'','node '+n.type,n.id)
 }
 function renderMap(){
  const groups=Object.keys(types).map(key=>{
-  let nodes=model.items.filter(n=>n.type===key);
+  const nodes=model.items.filter(n=>n.type===key);
   if(!nodes.length)return '';
-  let more=nodes.length>5?`<details><summary>${nodes.length-5} older items</summary>${nodes.slice(0,-5).map(mapNode).join('')}</details>`:'';
+  const more=nodes.length>5?`<details><summary>${nodes.length-5} older items</summary>${nodes.slice(0,-5).map(mapNode).join('')}</details>`:'';
   return `<section class="branch"><h3>${types[key]} <small>${nodes.length}</small></h3><div class="nodes">${nodes.slice(-5).map(mapNode).join('')}${more}</div></section>`
  }).join('');
- return `<section class="panel mapview"><div class="line"><h2>Case map</h2><div class="segments">${btn('map','Map','Network',list?'':'selected')+btn('list','List','List',list?'selected':'')}</div></div>
- ${model.notice?`<div class="notice">${icon('CircleAlert')} ${esc(model.notice)} ${model.mismatch?`<br><strong>${esc(model.priorFile.split(/[\\/]/).pop())}</strong> vs <strong>${esc(model.observed)}</strong>`:''}</div>`:''}
- ${model.repeat?`<p class="muted info">${icon('CheckCheck')} Repeated steps grouped. Each report is kept.</p>`:''}
+ return `<section class="mapview"><div class="line"><h2>Case map</h2><div class="segments">${btn('map','Map','Network',list?'':'selected')+btn('list','List','List',list?'selected':'')}</div></div>
+ <p class="muted">Select an item to see its source and connections.${model.repeat?' Repeated steps are grouped together.':''}</p>
  <div class="${list?'list':'graph'}">${groups||'<p class="muted">Add evidence to start your map.</p>'}</div></section>`
 }
 function renderEvidence(){
  const sources=active.sources.filter(s=>s.kind!=='decision');
- return `<section class="panel evidence"><div class="line"><h2>Evidence</h2>${tiny('extra','Add evidence','Plus')}</div>
- ${sources.length?'<p class="muted">Select a source to edit it.</p>':''}
- <div class="sources">${sources.map((s,i)=>btn('src',`<span class="meta">${i+1} · ${s.image?'Screenshot':s.kind==='result'?'Result':s.role==='auto'?captions[L.roleOf(s)]:roles[s.role]||'Text'}</span><span>${esc(snip(s.text,92))}</span>`,'','source',s.id)).join('')}</div>
- ${btn('extra','Add evidence','Plus','outline full')}
+ return `<section class="evidence"><div class="line"><h2>Evidence</h2>${btn('extra','Add evidence','Plus','outline')}</div>
+ <p class="muted">Select any entry to correct the text, change its type or move it.</p>
+ <div class="sources">${sources.map((s,i)=>btn('src',`<span class="meta">${i+1} · ${s.image?'Screenshot':s.kind==='result'?'Result':s.role==='auto'?captions[L.roleOf(s)]:roles[s.role]||'Text'}</span><span class="exact">${esc(rawText(s))}</span>`,'','source',s.id)).join('')}</div>
  ${model.history.length?`<details open><summary>Skipped and blocked</summary>${model.history.map(s=>btn('restore',esc(s.state+' · '+s.text),'RotateCcw','small',s.id,'title="Make available again"')).join('')}</details>`:''}
  </section>`
 }
+function reportText(){
+ const parts=active.sources.filter(s=>s.kind!=='decision'&&s.kind!=='result');
+ if(!parts.length)return active.symptom||'';
+ let previous;
+ return parts.map(s=>{
+  const sep=previous?(s.group&&previous.group===s.group?(s.line===previous.line?(s.gap??' '):('\n'.repeat(Math.max(1,Math.min(30000,(s.line||1)-(previous.end||previous.line||0)))))):'\n'):'';
+  previous=s;return sep+rawText(s)
+ }).join('')
+}
+function whatItMeans(){
+ const n=model.next;
+ const last=active.sources.findLast(s=>s.kind==='result');
+ const content=active.sources.filter(s=>!['advice','decision'].includes(L.roleOf(s))).map(s=>s.text).join('\n');
+ const observed=model.observed,old=model.priorFile.split(/[\\/]/).pop();
+ if(active.resolved)return esc(active.resolution);
+ if(model.conflict)return 'Two path checks disagree. Choose the result that applies now before trying another fix.';
+ if(model.mismatch&&n.id==='address'){
+  const extra=observed.startsWith(old)?esc(old)+'<mark>'+esc(observed.slice(old.length))+'</mark>':esc(observed);
+  return `The page asks for <code>${esc(old)}</code>, but the folder lists <code>${extra}</code>. We still need to check whether the listed file plays in the browser.`
+ }
+ if(n.id==='list'&&/false/i.test(content))return 'PowerShell couldn’t find that exact path. The file may have a different name, or its folder may be empty or missing.';
+ if(n.id==='explore'&&/access denied|permission denied/i.test(content))return 'The terminal couldn’t read the folder. This leaves the filename and folder contents unconfirmed.';
+ if(n.id==='source'&&last?.check==='address')return 'The file works at its own address. The page may be asking for a different path.';
+ if(n.id==='root'&&/404|not found/i.test(content))return 'The server couldn’t find the requested address. The file may be outside the folder the server is sharing.';
+ if(n.id==='fresh')return 'A terminal that was open during installation can still have the old list of places to look for commands.';
+ if(n.id==='location'&&/not recogni[sz]ed|command not found/i.test(content))return 'The terminal couldn’t find this program. It may be missing or installed outside the folders the terminal searches.';
+ if(n.id==='clarify')return 'The case mentions an attempt without a clear result. Recording what happened will help avoid repeating it.';
+ if(n.id==='filename')return 'To compare the file on disk with the page, we need the exact path requested by the page.';
+ if(n.id==='symptom')return 'So far there is a suggestion, but no confirmed result. A suggestion alone doesn’t tell us what happened.';
+ if(n.id==='detail'&&/permission denied|access (is )?denied/i.test(content))return 'The app was blocked from opening or changing something. The message alone doesn’t tell us which permission is missing.';
+ if(n.id==='detail'&&/enoent|no such file or directory/i.test(content))return 'The app couldn’t find a file or folder at the path it received. A missing folder or a difference in spelling can both cause this.';
+ if(n.id==='detail')return 'There isn’t a matching check for this report yet. LoopBreak currently covers Windows setup and local websites.';
+ return esc(n.why)
+}
 function renderNext(){
  const n=model.next;
- if(active.resolved)return `<section class="panel next"><h2>${icon('CircleCheck')} Resolved</h2><p>${esc(active.resolution)}</p>${btn('reopen','Reopen case','RotateCcw','gold full')}</section>`;
- return `<section class="panel next" aria-label="Next check"><div class="line"><h2>${icon('WandSparkles')} Next check</h2><span class="meta">Read only</span></div>
- <h3 id="checkTitle" tabindex="-1">${esc(n.title)}</h3><p>${esc(n.where)}</p>
+ if(active.resolved)return `<section class="next"><h2>${icon('CircleCheck')} Resolved</h2><p>${esc(active.resolution)}</p>${btn('reopen','Reopen case','RotateCcw','outline')}</section>`;
+ return `<section class="next" aria-label="Next check">
+ <div class="cap eyebrow">Next check</div>
+ <h2 id="checkTitle" tabindex="-1">${esc(n.title)}</h2><p>${esc(n.where)}</p>
  ${n.command?`<div class="code"><code>${esc(n.command)}</code>${tiny('command','Copy command','Copy')}</div>`:''}
- <p class="reason">${esc(n.why)}</p>
- ${n.results.length?`<details open><summary>What to look for</summary><ul>${n.results.map(t=>'<li>'+esc(t)+'</li>').join('')}</ul></details>`:''}
- ${n.id==='handoff'?btn('summary','Preview summary','FileText','gold full'):
- btn('result','Add result','Plus','gold full')+buttons(btn('tried','Already tried')+btn('blocked','Can’t do this')+btn('skip','Skip'))}
+ ${n.results.length?`<details><summary>How to interpret the result</summary><ul>${n.results.map(t=>'<li>'+esc(t)+'</li>').join('')}</ul></details>`:''}
+ ${n.id==='handoff'?btn('summary','Preview summary','FileText','gold'):
+ buttons(btn('result','Add result','Plus','gold')+btn('tried','Already tried')+btn('blocked','Can’t do this')+btn('skip','Skip'))}
  </section>`
+}
+function renderOverview(){
+ const raw=reportText(),last=active.sources.findLast(s=>s.kind==='result');
+ const log=last?.text||raw;
+ return `<section class="overview" aria-label="Case overview">
+ <div class="line"><h2>${last?'Latest result':'What happened'}</h2>${log?tiny('copy-log','Copy full message','Copy'):''}</div>
+ ${last?'<p class="muted">'+esc(last.action)+'</p>':''}
+ ${log?`<pre id="full-log" tabindex="0" class="exact">${esc(log)}</pre>`:'<p class="muted">Add an error message in Evidence.</p>'}
+ ${last&&raw?`<details><summary>Original report</summary><pre class="exact">${esc(raw)}</pre></details>`:''}
+ ${active.resolved?'':`<p class="meaning"><strong>What it means</strong> ${whatItMeans()}</p>`}
+ </section>${renderNext()}`
+}
+function toggleFullLog(){
+ const log=$('full-log'), button=$('expand');
+ const isFull=log.classList.toggle('expanded');
+ button.textContent=isFull?'Collapse message':'Expand full message';
+ button.setAttribute('aria-expanded',isFull);
+ if(!isFull)log.scrollIntoView({block:'center'})
 }
 function paint(){
  document.body.classList.toggle('in-case',!!active);
@@ -157,13 +243,17 @@ function paint(){
  const a=active;
  document.title='LoopBreak · '+(a.resolved?'Resolved case':'Active case');
  space.innerHTML=`<div class="caseheader">
- <div><div class="case-meta">${a.sample?'<b>Sample data</b> · ':''}${a.resolved?'Resolved':'Open case'} · ${dirty()?'Unsaved changes':'Saved on this device'} · Revision ${a.rev}</div>
+ <div class="case-meta">${a.sample?'<b>Sample case</b> · ':''}${a.resolved?'Resolved':'Open case'} · ${dirty()?'Unsaved':'Saved locally'}</div>
+ <div class="case-tools">${btn('undo','Undo','Undo2','','',stack.length?'':'disabled')+btn('summary','Summary','FileText')+btn('save','Save','Save','outline','','title="Save on this device"')}</div></div>
  <div class="case-goal"><h1 id="caseTitle" tabindex="-1">${esc(a.goal)}</h1>${tiny('details','Edit case details','Pencil')}</div>
- ${a.env?'<div class="muted">'+esc(a.env)+'</div>':''}</div>
- <div class="case-tools">${btn('undo','Undo','Undo2','','',stack.length?'':'disabled')+btn('summary','Copy summary','FileText','outline')+btn('save','Save on this device','Save','gold')}</div></div>
- <div class="columns">${renderEvidence()}${renderMap()}${renderNext()}</div>
- <div class="casefooter">${btn('home','New case','Plus')+btn('delete','Delete','Trash2','danger',a.id)+btn(a.resolved?'reopen':'resolve',a.resolved?'Reopen':'Mark resolved',a.resolved?'RotateCcw':'CircleCheck','outline')}</div>`
+ ${a.env?'<div class="muted env">'+esc(a.env)+'</div>':''}
+ <div class="tabs" role="group" aria-label="Case views">${Object.entries({overview:'Overview',map:'Case map',evidence:'Evidence'}).map(([id,label])=>btn('panel',label,'',panel===id?'current':'',id,'aria-pressed="'+(panel===id)+'"')).join('')}</div>
+ <div class="reader">${panel==='overview'?renderOverview():panel==='map'?renderMap():renderEvidence()}</div>
+ <div class="casefooter">${btn('delete','Delete','Trash2','danger',a.id)+(panel==='evidence'?'':btn('extra','Add evidence','Plus'))+btn(a.resolved?'reopen':'resolve',a.resolved?'Reopen':'Mark resolved',a.resolved?'RotateCcw':'CircleCheck','outline')}</div>`
+ const log=$('full-log');
+ if(log&&log.scrollHeight>log.clientHeight+1)log.insertAdjacentHTML('afterend','<button id="expand" data-act="expand" aria-expanded="false" aria-controls="full-log">Expand full message</button>');
 }
+
 function source(id){return active.sources.find(s=>s.id===id)}
 function sourceEditor(id){
  const s=source(id),i=active.sources.indexOf(s);
@@ -176,12 +266,12 @@ function modifySource(action,id){
  let s=source(id),index=active.sources.indexOf(s);
  if(action==='source-ok'&&(!$('entry').value.trim()||!protect(['entry'])))return error('Review the evidence and confirm the change.');
  commit(c=>{
-  if(action==='remove-source'){c.sources.splice(index,1);if(c.symptom===s.text.slice(0,200))c.symptom=L.context(c.sources).symptom}
+  if(action==='remove-source'){c.sources.splice(index,1);if([s.text,s.text.slice(0,200)].includes(c.symptom))c.symptom=L.context(c.sources).symptom}
   else{
    const newText=$('entry').value.trim(),item=c.sources[index];
    if(item.text!==newText){
-    if(c.symptom===item.text.slice(0,200))c.symptom=newText.slice(0,200);
-    item.text=newText;delete item.line
+    if([item.text,item.text.slice(0,200)].includes(c.symptom))c.symptom=newText;
+    item.text=newText;delete item.line;delete item.original;delete item.group;delete item.gap
    }
    if(item.kind==='result')item.outcome=$('outcome').value;
    else item.role=$('role').value;
@@ -198,8 +288,8 @@ function inspect(id){
  const siblings=model.items.filter(m=>m!==n&&m.type===n.type);
  modal(captions[n.type],`<div class="meta">${esc(n.state)}${n.count>1?' · '+n.count+' times':''}</div>
  <p class="exact">${esc(n.label)}</p>${n.why?'<p class="muted">'+esc(n.why)+'</p>':''}
- <h3>Linked evidence</h3>${n.refs.map(r=>btn('src',esc(source(r)?.text),'Pencil','source exact',r)).join('')}
- ${links.length?'<h3>Connected by this evidence</h3>'+links.map(m=>btn('inspect',esc(snip(m.label,100)),'Link','source',m.id)).join(''):''}
+ <h3>Linked evidence</h3>${n.refs.map(r=>btn('src',esc(source(r)?rawText(source(r)):''),'Pencil','source exact',r)).join('')}
+ ${links.length?'<h3>Connected by this evidence</h3>'+links.map(m=>btn('inspect',esc(m.label),'Link','source',m.id)).join(''):''}
  ${buttons((editable?btn('src','Edit evidence','Pencil','',n.refs[0]):'')+btn('label','Edit label','SquarePen','',id)+btn('split','Split','Split','',id)+(siblings.length?btn('merge','Merge','GitMerge','',id):''))}`)
 }
 function nodeEdit(action,id){
@@ -230,8 +320,9 @@ function resultForm(already=false,value='',outcome='',image=false){
 function previewReply(){
  if(!$('reply').value.trim())return error('Enter the result first. If this check is unavailable, use “Can’t do this”.');
  if(!protect(['reply']))return;
- if(model.conflict&&(!/\b(?:true|false)\b/i.test(text)||!/\.[a-z0-9]{2,6}/i.test(text)))return error('Include the current filename and True or False, or correct the earlier sources.');
  const n=model.next,text=$('reply').value.trim();
+ if(model.conflict&&(!/\b(?:true|false)\b/i.test(text)||!/\.[a-z0-9]{2,6}/i.test(text)))return error('Include the current filename and True or False, or correct the earlier sources.');
+
  const out=$('outcome').value||L.result(text);
  const s={id:L.uid(),role:'user',kind:'result',text,action:n.title,check:n.id,outcome:out==='Unknown'&&['list','address','folder','path'].includes(n.id)?'Result reported':out,image:replyImage,prior:sheet==='already'};
  const after=L.analyse({...active,sources:[...active.sources,s]});
@@ -261,7 +352,7 @@ async function copy(text){
 }
 function getSummary(){
  let parts=['Goal — '+active.goal,'Context — '+(active.env||'Unspecified')];
- if(active.symptom)parts.push('Symptom — '+active.symptom);
+ if(active.symptom)parts.push('Symptom — '+snip(active.symptom,260));
  for(let k of ['fact','attempt','cause']){
   let lines=model.items.filter(n=>n.type===k&&n.label!==active.symptom);
   if(lines.length)parts.push(types[k]+'\n'+lines.slice(-6).map(n=>'• '+snip(n.label.replace(/\s+/g,' '),160)+(n.count>1?' × '+n.count:'')+' ('+n.state+')').join('\n'))
@@ -308,8 +399,8 @@ async function cases(){
  const records=(await db('getAll')).sort((a,b)=>b.updated-a.updated);
  modal('My cases',`<p class="muted">Cases are stored only in this browser. Clearing its site data removes them.</p>
  ${records.length?records.map(r=>`<div class="record">${btn('load',`<strong>${esc(r.goal)}</strong><span class="meta">${r.resolved?'Resolved':'Open'} · ${new Date(r.updated).toLocaleString()}</span>`,'','source',r.id)}${tiny('delete','Delete '+r.goal,'Trash2',r.id)}</div>`).join(''):
- '<div class="empty">'+icon('FolderOpen')+'<h3>No saved cases yet</h3><p>Use “Save on this device” inside a case to return to it later.</p></div>'}`+
- buttons((active?btn('home','New case','Plus','outline'):'')+btn('close','Done','Check','gold')),'cases')
+ '<div class="empty">'+icon('FolderOpen')+'<h3>No saved cases yet</h3><p>Select Save inside a case to return to it later.</p></div>'}`+
+ buttons((active?btn('begin','New case','Plus','outline'):'')+btn('close','Done','Check','gold')),'cases')
 }
 function removeCase(id){
  const current=id===active?.id;
@@ -442,6 +533,7 @@ composer.ondragover=e=>{e.preventDefault();composer.classList.add('dropping')};
 composer.ondragleave=()=>composer.classList.remove('dropping');
 composer.ondrop=e=>{e.preventDefault();composer.classList.remove('dropping');startFiles([...e.dataTransfer.files],'home')};
 const acts={
+ expand:toggleFullLog,begin:()=>goToSection('analyse'),guide:()=>goToSection('guide'),privacy,panel:switchPanel,'copy-log':()=>copy($('full-log').textContent),
  home:()=>active?guarded(goHome):goHome(),help,cases,close,yes:()=>options.yes(),analyse:analyseDraft,
  sample:()=>openCase(L.create(L.splitInput(L.sample),{sample:true})),
  manual:()=>manual(),extra:()=>manual(true),'add-entry':addEntry,details:editDetails,'details-ok':detailsOk,

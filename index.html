@@ -1,41 +1,73 @@
 <!doctype html>
-<html lang="en"><head>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080f1e">
-<meta name="description" content="Map what you've already tried, catch repeated advice and find one useful troubleshooting check. Private, on-device analysis for local websites and Windows setup.">
+<meta name="theme-color" content="#060819">
+<meta name="description" content="Turn a troubleshooting conversation into a readable error, a record of previous attempts and one next check. Runs on your device.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>LoopBreak · Troubleshooting workspace</title>
 <link rel="icon" href="mark.svg">
-<link rel="preload" as="image" href="moonlit-study.png">
-<link rel="preload" href="CormorantGaramond_700Bold.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="styles.css">
-<script defer src="icons.js"></script><script defer src="scene.js"></script><script defer src="engine.js"></script><script defer src="app.js"></script></head>
+<link rel="preload" href="CormorantGaramond_400Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="styles.css?v=koi2">
+<script defer src="icons.js"></script><script defer src="scene.js?v=koi2"></script>
+<script defer src="engine.js?v=koi2"></script><script defer src="app.js?v=koi2"></script>
+</head>
 <body>
-<div class="scene" aria-hidden="true"><div id="sky"></div><canvas id="embers"></canvas></div>
-<header><button class="brand" data-act="home" aria-label="LoopBreak home"><img alt="" src="mark.svg">LoopBreak</button>
-<nav aria-label="Main"><button data-act="help"><i data-icon="BookOpen"></i>How it works</button>
-<button data-act="cases" class="case-nav"><i data-icon="FolderOpen"></i>My cases</button></nav></header>
+<header id="mast">
+ <button class="brand" data-act="home" aria-label="LoopBreak home"><span class="seal" lang="ja" aria-hidden="true">解<br>決</span>LoopBreak</button>
+ <nav id="nav" aria-label="Main">
+  <button data-act="begin">Analyse</button><button data-act="guide">How it works</button><button data-act="cases">My cases</button><button data-act="privacy">Privacy</button>
+ </nav>
+ <div class="head-end"><button class="water" data-act="begin"><span>Start a case</span><span class="arrow" aria-hidden="true">→</span></button><button id="menu" aria-expanded="false" aria-controls="nav" aria-label="Menu"><span></span><span></span></button></div>
+</header>
 <main id="home">
-<section class="intro">
-<div class="charm"><canvas id="orb" role="img" aria-label="A golden winged astrolabe. Drag to turn it." title="Drag to turn the astrolabe"></canvas></div>
-<h1>Break the <em>loop.</em></h1>
-<p class="subtitle">Turn your troubleshooting history into one clear next step.</p>
-</section>
-<section id="composer" class="frame" aria-label="New case">
-<div class="corners" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
-<textarea id="prompt" spellcheck="false" placeholder="Paste your chat, error message, or logs here…" aria-label="Troubleshooting conversation, error message, or logs"></textarea>
-<div id="files"></div><div id="warning" role="status"></div>
-<div class="toolbar">
-<button id="upload" data-act="upload"><i data-icon="Paperclip"></i><span>Add screenshot</span></button>
-<span id="count">0 / 30,000</span>
-<button class="gold" data-act="analyse"><i data-icon="WandSparkles"></i>Analyse case</button></div></section>
-<div class="shortcuts"><button data-act="sample"><i data-icon="BookOpen"></i>Try a sample case</button>
-<span aria-hidden="true" class="divider"></span><button data-act="manual"><i data-icon="Feather"></i>Enter manually</button></div></main>
-<footer id="foot"><div class="privacy"><i data-icon="LockKeyhole"></i>Your data stays on this device</div></footer>
-<button id="motion" data-act="motion" aria-label="Pause motion" title="Pause motion"></button>
+ <section id="pond" aria-label="LoopBreak introduction">
+  <canvas id="koi" role="img" aria-label="A silver koi swimming through a dark pond, formed from thousands of points of light."></canvas>
+  <button class="edition" data-act="privacy"><span class="cap">Private by design</span><em>Runs on your device</em></button>
+  <div class="side" lang="ja" aria-hidden="true">原因を探る　次の一歩</div>
+  <button id="touch" class="cap" aria-label="Make a ripple in the water">Touch the water</button>
+  <div class="intro">
+   <div class="eyebrow cap">Guided troubleshooting</div>
+   <h1>LoopBreak</h1>
+   <p class="subtitle">Find the next step when a fix fails.</p>
+   <div class="hero-links"><button class="water" data-act="begin">Start a case<span class="arrow" aria-hidden="true">→</span></button>
+   <button class="try" data-act="sample" aria-label="Try a sample case">Try a sample case</button></div>
+  </div>
+  <div class="chapters"><div class="scroll-row"><button class="cap" data-act="begin">Scroll, follow the koi</button><span></span><button id="motion" aria-label="Pause motion" title="Pause motion"></button></div>
+   <div class="chapter-links"><button class="cap current" data-act="home"><i>01</i> Home</button><button class="cap" data-act="begin"><i>02</i> Analyse</button><button class="cap" data-act="guide"><i>03</i> Guide</button></div>
+  </div>
+ </section>
+ <section class="stage" id="analyse" aria-labelledby="startHeading">
+  <div class="shell">
+   <div class="cap eyebrow">New case</div>
+   <h2 id="startHeading">What went wrong?</h2>
+   <p class="lead">Paste the full error or chat. Include what you tried and what happened.</p>
+   <div id="composer">
+    <textarea id="prompt" spellcheck="false" aria-label="Troubleshooting conversation, error message, or logs" placeholder="Paste your error or conversation here…"></textarea>
+    <div id="files"></div><div id="warning" role="status"></div>
+    <div class="toolbar">
+     <button id="upload" data-act="upload"><i data-icon="Paperclip"></i><span>Add screenshot</span></button>
+     <span id="count">0 / 30,000</span>
+     <button class="gold" data-act="analyse">Analyse case</button>
+    </div>
+   </div>
+   <div class="after-form"><button data-act="manual"><i data-icon="Feather"></i>Enter manually</button><button data-act="privacy"><i data-icon="LockKeyhole"></i>Private on this device</button></div>
+  </div>
+ </section>
+ <section id="guide" class="stage" aria-labelledby="guideHeading"><div class="shell">
+  <div class="cap eyebrow">Guide</div>
+  <h2 id="guideHeading" tabindex="-1">How it works</h2>
+  <div class="guide-row"><h3>Read the error</h3><p>Start with the original message and a plain-language explanation. Open Evidence to correct a detail or add a missing result.</p></div>
+  <div class="guide-row"><h3>See what you tried</h3><p>The case map separates suggestions from things you actually did and groups repeated attempts.</p></div>
+  <div class="guide-row"><h3>Try one check</h3><p>Follow the suggested check yourself. Add the result to see what changes before you confirm it.</p></div>
+  <div class="guide-actions"><button class="gold" data-act="sample">Open sample case</button><button data-act="help">Read the full guide</button></div>
+ </div></section>
+</main>
+<footer id="foot"><button data-act="home">LoopBreak</button><button data-act="begin">Start a case</button><button data-act="cases">My cases</button><button data-act="privacy">Privacy</button></footer>
 <main id="workspace" hidden></main>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <div id="snack" role="status" aria-live="polite"></div>
 <input type="file" id="picker" accept="image/png,image/jpeg" multiple hidden>
-<noscript>Enable JavaScript to analyse a case in this browser.</noscript></body></html>
+<noscript>Enable JavaScript to analyse a case in this browser.</noscript>
+</body></html>
