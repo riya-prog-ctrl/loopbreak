@@ -13,7 +13,8 @@ const typeIcons={fact:'CircleCheck',attempt:'History',cause:'Lightbulb',advice:'
 const outcomes={'':'Detect from reply','Result reported':'Result reported','Helped':'Helped','No change':'No change','New error':'New error','Unknown':'Unknown','Blocked':'Access denied or blocked'};
 const el=$('dialog'),box=$('prompt'),space=$('workspace');
 let active=null,model=null,stack=[],savedRev=0,list=false,review=[],timer,uploadTarget='home',sheet='',busy=false;
-const dirty=()=>!!(active&&savedRev!==active.rev);
+const isExample=()=>!!(active?.sample&&active.rev===1&&!savedRev);
+const dirty=()=>!!(active&&!isExample()&&savedRev!==active.rev);
 const draft=()=>!!(box.value||review.length);
 const buttons=html=>`<div class="actions">${html}</div>`;
 const cancel=()=>btn('close','Cancel');
@@ -41,17 +42,61 @@ function question(title,text,label,ok,danger=false){
  modal(title,`<p>${esc(text)}</p>`+buttons(cancel()+btn('yes',label,'',danger?'danger outline':'gold')));
  options.yes=ok
 }
-function guarded(run){
- if(dirty())return question('Leave this case?','Your most recent changes have not been saved on this device.','Discard changes',run,true);
- run()
+// Only the current tab holds draft details. History entries carry no user text.
+let previousView=null,entry=null;
+function abandon(){
+ active=model=previousView=entry=null;stack=[];box.value='';review=[]
 }
-function openCase(c,saved=false){
+function openCase(c,saved=false,push=true){
+ if(push){
+  previousView=null;entry={value:box.value,review};
+  history.pushState({view:'overview'},'', 'analyse.html#overview')
+ }
  close();panel='overview';active=c;stack=[];savedRev=saved?c.rev:0;list=false;
+ box.value='';review=[];
  paint();window.scrollTo(0,0);$('caseTitle').focus({preventScroll:true})
 }
-function goHome(){
- close();active=model=null;stack=[];paint();window.scrollTo(0,0);document.querySelector('.brand').focus({preventScroll:true})
+function showEntry(){
+ close();active=model=null;stack=[];savedRev=0;paint();inspectDraft();
+ window.scrollTo(0,0)
 }
+function handleHistory(){
+ const saved=location.hash.startsWith('#case=');
+ if(location.hash==='#overview'||saved){
+  if(previousView&&(!saved||location.hash==='#case='+encodeURIComponent(previousView.active.id))){
+   ({active,stack,savedRev,list,panel}=previousView);
+   previousView=null;box.value='';review=[];close();paint();window.scrollTo(0,0);
+  }else if(saved&&!active)startPage();
+  else if(!active)history.replaceState(null,'','analyse.html');
+  return
+ }
+ if(active&&entry){
+  previousView={active,stack,savedRev,list,panel};
+  box.value=entry.value;review=entry.review;showEntry()
+ }
+}
+window.addEventListener('popstate',handleHistory);
+function navigateWithinSite(e){
+ const link=e.target.closest('a[href]');
+ if(!link||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+ if(link.origin!==location.origin)return;
+ if(link.href===location.href&&!active){
+  e.preventDefault();box.focus({preventScroll:true});return
+ }
+ if(!dirty()&&!draft())return;
+ e.preventDefault();
+ const leave=()=>{
+  close();abandon();paint();inspectDraft();
+  if(location.hash==='#overview')history.replaceState(null,'','analyse.html');
+  location.assign(link.href)
+ };
+ question(active?'Leave this case?':'Leave this draft?',active?'Save before leaving to keep your changes on this device.':'Your text and confirmed screenshots will be discarded.','Discard changes',leave,true);
+ if(active){
+  el.querySelector('.actions').insertAdjacentHTML('beforeend',btn('save-leave','Save and leave','Save','gold'));
+  options.leave=()=>{close();location.assign(link.href)}
+ }
+}
+document.addEventListener('click',navigateWithinSite);
 function commit(change,focus=''){
  const next=structuredClone(active);change(next);
  stack.push(active);if(stack.length>40)stack.shift();
@@ -115,34 +160,6 @@ function detailsOk(){
 const snip=(s,n=130)=>s.length>n?s.slice(0,n)+'…':s;
 let panel='overview';
 const rawText=s=>s.original??s.text;
-function goToSection(id){
- closeMenu();
- const scroll=()=>{
-  if(active)goHome();
-  const target=$(id);
-  target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:'start'});
-  if(id==='analyse')box.focus({preventScroll:true});
-  if(id==='guide')$('guideHeading').focus({preventScroll:true})
- };
- if(id==='guide'&&active)return help();
- if(active)return guarded(scroll);
- scroll()
-}
-function closeMenu(){
- $('menu').setAttribute('aria-expanded','false');$('nav').classList.remove('open')
-}
-$('menu').onclick=()=>{
- const open=$('nav').classList.toggle('open');
- $('menu').setAttribute('aria-expanded',String(open))
-};
-document.addEventListener('click',e=>{if(!e.target.closest('#menu'))closeMenu()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('nav').classList.contains('open')){closeMenu();$('menu').focus()}});
-function privacy(){
- modal('Privacy on this device',`<p>LoopBreak analyses text and reads screenshots in this browser. Your troubleshooting content stays here unless you share it.</p>
- <p>Review passwords, tokens and personal details before continuing. Automatic masking can miss them.</p>
- <p>Only cases you choose to save are stored in this browser. A saved case includes confirmed screenshot text. Original images are discarded.</p>
- <p>Anyone using this browser profile could see saved cases. Delete a case from My cases to remove it here.</p>`+buttons(btn('close','Got it','Check','gold')))
-}
 function switchPanel(id){
  panel=id;paint();
  const sel=space.querySelector('[data-act="panel"][data-id="'+id+'"]');
@@ -237,13 +254,13 @@ function toggleFullLog(){
 }
 function paint(){
  document.body.classList.toggle('in-case',!!active);
- $('home').hidden=$('foot').hidden=!!active;space.hidden=!active;
- if(!active){space.innerHTML='';document.title='LoopBreak · Troubleshooting workspace';return}
+ $('analyse').hidden=!!active;space.hidden=!active;
+ if(!active){space.innerHTML='';document.title='Analyse a case · LoopBreak';return}
  model=L.analyse(active);
  const a=active;
  document.title='LoopBreak · '+(a.resolved?'Resolved case':'Active case');
  space.innerHTML=`<div class="caseheader">
- <div class="case-meta">${a.sample?'<b>Sample case</b> · ':''}${a.resolved?'Resolved':'Open case'} · ${dirty()?'Unsaved':'Saved locally'}</div>
+ <div class="case-meta">${a.sample?'<b>Sample case</b> · ':''}${a.resolved?'Resolved':'Open case'} · ${isExample()?'Preview':dirty()?'Unsaved':'Saved locally'}</div>
  <div class="case-tools">${btn('undo','Undo','Undo2','','',stack.length?'':'disabled')+btn('summary','Summary','FileText')+btn('save','Save','Save','outline','','title="Save on this device"')}</div></div>
  <div class="case-goal"><h1 id="caseTitle" tabindex="-1">${esc(a.goal)}</h1>${tiny('details','Edit case details','Pencil')}</div>
  ${a.env?'<div class="muted env">'+esc(a.env)+'</div>':''}
@@ -374,49 +391,22 @@ function finish(){
  commit(c=>{c.resolved=true;c.resolution=$('unknown').checked?'Cause unknown':$('worked').value.trim()});
  toast('Case resolved. Save to keep the change on this device.')
 }
-// A save is an explicit snapshot. No raw image, in-progress input or undo stack is stored.
-function db(method,arg){
- return new Promise((resolve,reject)=>{
-  const r=indexedDB.open('loopbreak-private',1);
-  r.onupgradeneeded=()=>r.result.createObjectStore('cases',{keyPath:'id'});
-  r.onerror=()=>reject(r.error);
-  r.onsuccess=()=>{
-   const db=r.result,tx=db.transaction('cases',method.startsWith('get')?'readonly':'readwrite');
-   const store=tx.objectStore('cases'),op=arg===undefined?store[method]():store[method](arg);
-   tx.oncomplete=()=>{db.close();resolve(op.result)};
-   tx.onabort=()=>{db.close();reject(tx.error)}
-  }
- })
-}
 async function save(){
  const snapshot=structuredClone(active);
- if(snapshot.sources.some(s=>L.suspect(s.text)))return toast('Check the highlighted private details before saving.');
+ if(snapshot.sources.some(s=>L.suspect(s.text)))return toast('Review private details before saving.');
  snapshot.selectedCheck={id:model.next.id,reason:model.next.why};
  await db('put',snapshot);
- if(active?.id===snapshot.id){savedRev=snapshot.rev;paint();toast('Saved in this browser on this device.')}
-}
-async function cases(){
- const records=(await db('getAll')).sort((a,b)=>b.updated-a.updated);
- modal('My cases',`<p class="muted">Cases are stored only in this browser. Clearing its site data removes them.</p>
- ${records.length?records.map(r=>`<div class="record">${btn('load',`<strong>${esc(r.goal)}</strong><span class="meta">${r.resolved?'Resolved':'Open'} · ${new Date(r.updated).toLocaleString()}</span>`,'','source',r.id)}${tiny('delete','Delete '+r.goal,'Trash2',r.id)}</div>`).join(''):
- '<div class="empty">'+icon('FolderOpen')+'<h3>No saved cases yet</h3><p>Select Save inside a case to return to it later.</p></div>'}`+
- buttons((active?btn('begin','New case','Plus','outline'):'')+btn('close','Done','Check','gold')),'cases')
+ if(active?.id===snapshot.id){
+  savedRev=snapshot.rev;paint();toast('Saved in this browser on this device.');
+  history.replaceState({view:'saved'},'','analyse.html#case='+encodeURIComponent(snapshot.id));
+  return !dirty()
+ }
 }
 function removeCase(id){
- const current=id===active?.id;
  question('Delete case?','Remove this case and its saved copy from this browser. This cannot erase a summary you already shared.','Delete case',async()=>{
-  await db('delete',id);if(current)goHome();else await cases();toast('Case deleted.')
+  await db('delete',id);close();abandon();location.replace('cases.html')
  },true)
 }
-function help(){
- modal('How it works',`<div class="guide">
- <h3>${icon('Paperclip')} Add what happened</h3><p>Paste a chat or log. Use “Me” and “Assistant” as speaker labels. You can also paste or upload up to three PNG or JPEG screenshots, 5 MB each. The total text limit is 30,000 characters.</p>
- <h3>${icon('Network')} Review your case map</h3><p>Local rules separate suggestions, reported attempts and possible causes. Select a source to correct its text or type. Use the map or list to inspect connections, split labels or group related items.</p>
- <h3>${icon('WandSparkles')} Try one check</h3><p>LoopBreak focuses on Windows setup and local websites. Read the suggested check, do it yourself, then add the result. Nothing runs on your computer automatically.</p>
- <h3>${icon('LockKeyhole')} Keep control of your data</h3><p>Analysis and English image recognition run in this browser. No AI service receives your input. Remove private details before analysis. Automatic masking can miss secrets. Only a case you explicitly save is kept, without the original screenshots.</p></div>`+
- buttons(btn('close','Got it','Check','gold')))
-}
-
 
 // Image review. Only pixels from the flattened masking canvas enter the local OCR worker.
 let imageFile=null,ocrToken=0,imageDraft=null,queued=[],editingImage=null,ocrWorker=null,scriptReady;
@@ -533,9 +523,9 @@ composer.ondragover=e=>{e.preventDefault();composer.classList.add('dropping')};
 composer.ondragleave=()=>composer.classList.remove('dropping');
 composer.ondrop=e=>{e.preventDefault();composer.classList.remove('dropping');startFiles([...e.dataTransfer.files],'home')};
 const acts={
- expand:toggleFullLog,begin:()=>goToSection('analyse'),guide:()=>goToSection('guide'),privacy,panel:switchPanel,'copy-log':()=>copy($('full-log').textContent),
- home:()=>active?guarded(goHome):goHome(),help,cases,close,yes:()=>options.yes(),analyse:analyseDraft,
- sample:()=>openCase(L.create(L.splitInput(L.sample),{sample:true})),
+ expand:toggleFullLog,panel:switchPanel,'copy-log':()=>copy($('full-log').textContent),
+ close,yes:()=>options.yes(),analyse:analyseDraft,
+ 'save-leave':async()=>{if(await save())options.leave()},
  manual:()=>manual(),extra:()=>manual(true),'add-entry':addEntry,details:editDetails,'details-ok':detailsOk,
  map:()=>{list=false;paint();space.querySelector('[data-act=map]').focus({preventScroll:true})},
  list:()=>{list=true;paint();space.querySelector('[data-act=list]').focus({preventScroll:true})},
@@ -551,7 +541,7 @@ const acts={
  skip:()=>skip(false),blocked:()=>skip(true),restore:id=>commit(c=>c.sources=c.sources.filter(s=>s.id!==id)),
  summary,'copy-summary':()=>{if(protect(['summary']))copy($('summary').value)},
  resolve,finish,reopen:()=>commit(c=>{c.resolved=false;delete c.resolution}),
- save,load:id=>guarded(async()=>{const c=await db('get',id);if(c)openCase(c,true);else toast('This case was deleted.')}),delete:removeCase
+ save,delete:removeCase
 };
 for(let a of ['up','down','remove-source','source-ok'])acts[a]=id=>modifySource(a,id);
 for(let a of ['merge','split','label'])acts[a]=id=>nodeEdit(a,id);
@@ -559,6 +549,32 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-act]');if(!b||b.disabled)return;
  const a=b.dataset.act;
  try{if(a==='close'&&sheet==='image')cancelImg();else await acts[a]?.(b.dataset.id)}
- catch(err){toast(['cases','load','save','yes'].includes(a)?'Could not access browser storage. Keep a copied summary before leaving.':'Could not complete this step. Check the entry and retry.')}
+ catch(err){toast(['save-leave','save','yes'].includes(a)?'Could not access browser storage. Keep a copied summary before leaving.':'Could not complete this step. Check the entry and retry.')}
 });
 
+
+// Sample cases and saved cases can be opened directly from any page.
+async function startPage(){
+ const hash=location.hash;
+ if(hash.startsWith('#case=')){
+  try{
+   const record=await db('get',decodeURIComponent(hash.slice(6)));
+   if(location.hash!==hash)return;
+   if(record)return openCase(record,true,false);
+   abandon();showEntry();
+   toast('This case is unavailable in this browser. Open My cases to see saved cases.')
+  }catch{toast('Unable to open this saved case. Check browser storage.')}
+  history.replaceState(null,'','analyse.html')
+ }else if(new URLSearchParams(location.search).get('sample')==='1'){
+  openCase(L.create(L.splitInput(L.sample),{sample:true}),false,false)
+ }else if(hash==='#overview'){
+  history.replaceState(null,'','analyse.html');
+  toast('Open My cases to revisit a saved case, or enter a new message.')
+ }
+ inspectDraft()
+}
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&location.hash.startsWith('#case=')&&!dirty())startPage();
+ else if(!active)inspectDraft()
+});
+startPage()

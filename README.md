@@ -2,6 +2,12 @@
 
 Turn a troubleshooting conversation into a record of what happened and one useful thing to check next.
 
+## Pages
+
+[Home](index.html) · [Analyse](analyse.html) · [How it works](guide.html) · [My cases](cases.html) · [Privacy](privacy.html)
+
+The homepage fits one screen. Select a link to open a separate page. Use Back and Forward to move between pages. Saved case links work in the browser profile that saved them.
+
 ## Try it
 
 Select **Try a sample case**. Two refreshes have already failed, and the file path was not found. Select **Add result**, **Use sample result**, then **Preview update** to see how an extra file extension changes the next check.

@@ -133,10 +133,9 @@ if(gl){
 
 function project(){
  const fl=unit*3.3;
- const scroll=clamp(window.scrollY/h);
- const L=unit*(1-.10*scroll);
- const x0=w*(phone?.915:.742)+L*(lookX*.058+.014*sin(time*.64)+.16*scroll),
-       y0=h*(phone?.273:.325)+L*(lookY*.062+.013*sin(time*.97)+.21*scroll);
+ const L=unit;
+ const x0=w*(phone?.915:.742)+L*(lookX*.058+.014*sin(time*.64)),
+       y0=h*(phone?.273:.325)+L*(lookY*.062+.013*sin(time*.97));
  const roll=-.47+.14*sin(beat-.62)+lookY*.25+turn*.28,
        head=.10*lookX+.092*sin(beat*.57)+turn*.68;
  const yawCos=cos(head),yawSin=sin(head);
@@ -213,7 +212,7 @@ function draw(){atmosphere();project()}
 function size(){
  const box=pond.getBoundingClientRect();if(!box.width)return;
  w=box.width;h=box.height;px=min(2,devicePixelRatio||1,2250/w);
- phone=w<720||w/h<.95;unit=phone?w*.635:min(w*.354,h*.754);
+ phone=(w<720||w/h<.95)&&!(h<=560&&w>h);unit=phone?w*.635:min(w*.354,h*.754);
  for(let c of [canvas,dust]){c.width=Math.round(w*px);c.height=Math.round(h*px)}
  d.setTransform(px,0,0,px,0,0);draw()
 }
@@ -250,7 +249,7 @@ pond.addEventListener('pointermove',e=>{
  if(start!==null)turnGoal=clamp((e.clientX-start)/unit*3,-1,1)
 });
 pond.addEventListener('pointerdown',e=>{
- if(e.target.closest('button'))return;
+ if(e.target.closest('button,a'))return;
  let b=pond.getBoundingClientRect();
  start=e.clientX;ripple(e.clientX-b.x,e.clientY-b.y)
 });
